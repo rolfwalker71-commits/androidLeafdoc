@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Leafdoc</string>
+    <string name="widget_recent">Zuletzt hinzugefügt</string>
+    <string name="widget_recent_desc">Die neuesten Dokumente mit Vorschaubild</string>
+    <string name="widget_stats">Statistik</string>
+    <string name="widget_stats_desc">Dokumente, Inbox, Seiten und Neues in 30 Tagen</string>
+    <string name="shortcut_scan">Scannen</string>
+    <string name="shortcut_inbox">Inbox</string>
+    <string name="shortcut_search">Suche</string>
+    <string name="shortcut_dashboard">Dashboard</string>
+</resources>

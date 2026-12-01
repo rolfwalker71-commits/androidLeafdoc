@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Leafdoc" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <style name="Theme.Leafdoc.Share" parent="Theme.Leafdoc">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
+    <color name="background">#F2F2F7</color>
+    <color name="accent">#1F9E57</color>
+    <color name="icon_top">#4DB973</color>
+    <color name="icon_bottom">#146232</color>
+</resources>

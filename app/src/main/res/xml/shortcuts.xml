@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="scan" android:enabled="true" android:icon="@drawable/ic_shortcut_scan" android:shortcutShortLabel="@string/shortcut_scan">
+        <intent android:action="android.intent.action.VIEW" android:data="leafdoc://scan" android:targetPackage="ch.rolfwalker.leafdoc" android:targetClass="ch.rolfwalker.leafdoc.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="inbox" android:enabled="true" android:icon="@drawable/ic_shortcut_inbox" android:shortcutShortLabel="@string/shortcut_inbox">
+        <intent android:action="android.intent.action.VIEW" android:data="leafdoc://inbox" android:targetPackage="ch.rolfwalker.leafdoc" android:targetClass="ch.rolfwalker.leafdoc.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="search" android:enabled="true" android:icon="@drawable/ic_shortcut_search" android:shortcutShortLabel="@string/shortcut_search">
+        <intent android:action="android.intent.action.VIEW" android:data="leafdoc://search" android:targetPackage="ch.rolfwalker.leafdoc" android:targetClass="ch.rolfwalker.leafdoc.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="dashboard" android:enabled="true" android:icon="@drawable/ic_shortcut_dashboard" android:shortcutShortLabel="@string/shortcut_dashboard">
+        <intent android:action="android.intent.action.VIEW" android:data="leafdoc://dashboard" android:targetPackage="ch.rolfwalker.leafdoc" android:targetClass="ch.rolfwalker.leafdoc.ui.MainActivity" />
+    </shortcut>
+</shortcuts>
