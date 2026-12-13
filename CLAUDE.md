@@ -68,6 +68,15 @@ Paket `ch.rolfwalker.leafdoc`, ein Modul. Die Dateien entsprechen den iOS-Ordner
 - **Wischaktionen:** Sie sind durch langes Drücken mit Kontextmenü ersetzt. Drag & Drop im Seiteneditor ist durch die Schaltfläche «Hierher» ersetzt.
 - **Netzwerk:** http und Zertifikate einer vom Nutzer installierten CA sind erlaubt (`network_security_config.xml`).
 
+## Gestaltung (Material You)
+
+Die Oberfläche folgt seit Dezember 2026 Material 3 und nicht mehr der iOS-Optik.
+
+- **Farben:** `ui/Theme.kt` nimmt ab Android 12 die Farben vom Hintergrundbild, sonst die grüne Leafdoc-Palette (abschaltbar unter Sprache & Formate). `Tok` leitet sich aus dem Farbschema ab.
+- **Navigation:** Telefon mit Dokumente, Inbox, Dashboard, Mehr und Scan-Knopf; Tablet mit Navigation Rail. Gespeicherte Ansichten, Tags und Korrespondenten liegen in den Filterchips der Dokumentliste.
+- **Bilder:** `res/drawable-nodpi/ill_*.webp`, mit Higgsfield erzeugt (flache Icons mit kräftiger Kontur, eine Farbe je Motiv).
+- **Bauen unter Windows:** JDK `~/.jdks/jbr-21.0.11`, SDK `~/Android/Sdk`. Die Skripte in `scripts/` sind für macOS geschrieben.
+
 ## Konventionen
 
 - **Version:** `versionName` 1.1, gleich wie iOS. `versionCode` hat das Format `yyyymmddNN` und steht in `app/build.gradle.kts`.

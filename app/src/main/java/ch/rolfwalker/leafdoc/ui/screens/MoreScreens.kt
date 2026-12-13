@@ -100,6 +100,9 @@ import ch.rolfwalker.leafdoc.ui.RowDivider
 import ch.rolfwalker.leafdoc.ui.Screen
 import ch.rolfwalker.leafdoc.ui.Sheet
 import ch.rolfwalker.leafdoc.ui.ToggleRow
+import androidx.compose.material.icons.filled.Palette
+import ch.rolfwalker.leafdoc.ui.STATIC_COLORS
+import ch.rolfwalker.leafdoc.core.Prefs
 import ch.rolfwalker.leafdoc.ui.Tok
 import ch.rolfwalker.leafdoc.ui.ValueRow
 import ch.rolfwalker.leafdoc.ui.section
@@ -149,8 +152,6 @@ fun MoreScreen() {
             HueRow(Icons.Filled.Notifications, Hue.TASKS, L("Aufgaben")) { nav.push(Route.Tasks) }
             RowDivider(56.dp)
             HueRow(Icons.Filled.DeleteIcon, Hue.TRASH, L("Papierkorb")) { nav.push(Route.Trash) }
-            RowDivider(56.dp)
-            HueRow(Icons.Filled.GridView, Hue.DASHBOARD, L("Dashboard")) { nav.push(Route.Dashboard) }
             RowDivider(56.dp)
             HueRow(Icons.Filled.AutoFixHigh, Hue.SHORTCUTS, L("Kurzbefehle & Links")) { nav.push(Route.Shortcuts) }
             RowDivider(56.dp)
@@ -344,6 +345,10 @@ private fun TagOutline(tags: List<Tag>, depth: Int) {
 fun AppearanceScreen() {
     val ctx = LocalContext.current
     ListScreen(L("Sprache & Formate")) {
+        if (Build.VERSION.SDK_INT >= 31) section(tr("Farben", "Colors")) {
+            ToggleRow(tr("Farben vom Hintergrundbild", "Colors from wallpaper"), !Prefs.bool(STATIC_COLORS), tr("Aus: Leafdoc-Grün", "Off: Leafdoc green"),
+                leading = { IconBadge(Icons.Filled.Palette, Hue.DOCUMENTS) }) { Prefs.set(STATIC_COLORS, !it) }
+        }
         section(footer = L("Die Sprache stellst du in den iOS-Einstellungen unter Leafdoc ein. Leafdoc gibt es auf Deutsch und Englisch.")) {
             ListRow(L("Sprache"), leading = { IconBadge(Icons.Filled.Translate, Hue.SHORTCUTS) }, trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

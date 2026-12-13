@@ -8,7 +8,7 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
     </style>
-    <color name="background">#F2F2F7</color>
+    <color name="background">#F6FBF3</color>
     <color name="accent">#1F9E57</color>
     <color name="icon_top">#4DB973</color>
     <color name="icon_bottom">#146232</color>

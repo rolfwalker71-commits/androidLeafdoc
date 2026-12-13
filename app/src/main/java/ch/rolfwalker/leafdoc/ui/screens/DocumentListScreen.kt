@@ -48,6 +48,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import ch.rolfwalker.leafdoc.core.tr
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,7 +134,7 @@ fun DocumentRow(doc: Doc) {
 @Composable
 fun DocumentCard(doc: Doc) {
     val library = LocalSession.current.library
-    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Tok.card).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.clip(RoundedCornerShape(20.dp)).background(Tok.card).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box {
             DocThumbnail(doc.id, Modifier.fillMaxWidth())
             Row(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(Tok.card.copy(alpha = 0.85f)).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -145,7 +152,7 @@ private enum class BulkPicker { TAGS, CORRESPONDENT, TYPE }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: ((Int) -> Unit)? = null) {
+fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: ((Int) -> Unit)? = null, onSource: ((LibrarySource) -> Unit)? = null) {
     val session = LocalSession.current
     val library = session.library
     val sync = session.sync
@@ -210,11 +217,14 @@ fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: (
         }
     }
 
+    // The main list has its own search bar and filter chips; on tablets the chips also switch to saved views.
+    val home = source == LibrarySource.All
     Screen(
         title = source.title(library),
+        showScan = !selecting,
         leading = if (selecting) ({ TextButton(onClick = { picked = list.map { it.id }.toSet() }) { Text(L("Alle")) } }) else null,
         actions = {
-            if (!selecting) IconButton(onClick = { showSearch = !showSearch; if (!showSearch) query = "" }) { Icon(Icons.Filled.Search, L("Suche")) }
+            if (!selecting && !home) IconButton(onClick = { showSearch = !showSearch; if (!showSearch) query = "" }) { Icon(Icons.Filled.Search, L("Suche")) }
             Box {
                 IconButton(onClick = { showMenu = true }) { Icon(if (extra.isActive) Icons.Filled.FilterAlt else Icons.Filled.MoreVert, null) }
                 DropdownMenu(showMenu, { showMenu = false }) {
@@ -232,7 +242,7 @@ fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: (
             TextButton(onClick = { selecting = !selecting; picked = emptySet() }) { Text(if (selecting) L("Fertig") else L("Auswählen")) }
         },
         bottomBar = {
-            if (selecting) BottomAppBar(containerColor = Tok.card) {
+            if (selecting) BottomAppBar {
                 val on = picked.isNotEmpty()
                 IconButton(onClick = { picker = BulkPicker.TAGS }, enabled = on) { Icon(Icons.Filled.Label, L("Tags")) }
                 IconButton(onClick = { picker = BulkPicker.CORRESPONDENT }, enabled = on) { Icon(Icons.Filled.Person, L("Korrespondent")) }
@@ -250,7 +260,9 @@ fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: (
             modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()),
         ) {
             Column(Modifier.fillMaxSize()) {
-                if (showSearch || query.isNotEmpty()) SearchField(query, { query = it }, L("Titel, Inhalt, Korrespondent"))
+                if (home && onSelect == null) SearchPill(session.account.username, { nav.push(Route.Search) }, { nav.push(Route.Account) })
+                else if (home || showSearch || query.isNotEmpty()) SearchField(query, { query = it }, L("Titel, Inhalt, Korrespondent"))
+                if (home || onSource != null) FilterChips(extra, { extra = it }) { s -> if (onSource != null) onSource(s) else nav.push(Route.Source(s)) }
                 if (list.isEmpty()) {
                     EmptyState(
                         if (query.isEmpty()) Icons.Filled.Description else Icons.Filled.Search,
@@ -259,12 +271,12 @@ fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: (
                         Modifier.padding(top = 60.dp),
                     )
                 } else if (grid) {
-                    LazyVerticalGrid(GridCells.Adaptive(140.dp), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, pad.calculateBottomPadding() + 16.dp),
+                    LazyVerticalGrid(GridCells.Adaptive(140.dp), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, pad.calculateBottomPadding() + 96.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(list, key = { it.id }) { d -> Cell(d, selecting, d.id in picked, false, { open(d) }) { DocumentCard(d) } }
                     }
                 } else {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 24.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 96.dp)) {
                         if (onSelect == null) item { SyncBanner(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { showSync = true } }
                         partialNote?.let { n ->
                             item { Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -275,14 +287,13 @@ fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: (
                             if (sort == SortOption.CREATED) list.groupBy { AppFormat.monthTitle(it.created) }.map { it.key to it.value } else listOf(null to list)
                         for ((month, items) in groups) {
                             if (month != null) item(key = "h$month") {
-                                Text(month.uppercase(), style = MaterialTheme.typography.labelMedium, color = Tok.secondary, modifier = Modifier.padding(start = 32.dp, top = 14.dp, bottom = 6.dp))
+                                Text(month, style = MaterialTheme.typography.titleSmall, color = Tok.accent, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 8.dp))
                             }
                             items(items, key = { it.id }) { d ->
                                 val first = d.id == items.first().id; val last = d.id == items.last().id
-                                val shape = RoundedCornerShape(topStart = if (first) 12.dp else 0.dp, topEnd = if (first) 12.dp else 0.dp, bottomStart = if (last) 12.dp else 0.dp, bottomEnd = if (last) 12.dp else 0.dp)
-                                Column(Modifier.padding(horizontal = 16.dp).clip(shape).background(if (selected == d.id) Tok.accent.copy(alpha = 0.18f) else Tok.card)) {
+                                val shape = RoundedCornerShape(topStart = if (first) 22.dp else 5.dp, topEnd = if (first) 22.dp else 5.dp, bottomStart = if (last) 22.dp else 5.dp, bottomEnd = if (last) 22.dp else 5.dp)
+                                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 2.dp).clip(shape).background(if (selected == d.id) MaterialTheme.colorScheme.secondaryContainer else Tok.card)) {
                                     Cell(d, selecting, d.id in picked, true, { open(d) }) { DocumentRow(d) }
-                                    if (!last) HorizontalDivider(Modifier.padding(start = 76.dp), thickness = 0.5.dp, color = Tok.separator)
                                 }
                             }
                         }
@@ -306,6 +317,59 @@ fun DocumentListScreen(source: LibrarySource, selected: Int? = null, onSelect: (
         confirmButton = { TextButton(onClick = { sync.bulkDelete(picked.toList()); picked = emptySet(); selecting = false; confirmDelete = false }) { Text(L("In den Papierkorb"), color = Tok.red) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(L("Abbrechen")) } },
     )
+}
+
+/** Search bar of the main list; tapping it opens the full search. */
+@Composable
+private fun SearchPill(account: String, onSearch: () -> Unit, onAccount: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onSearch).padding(start = 18.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Filled.Search, null, tint = Tok.secondary)
+        Text(tr("Dokumente durchsuchen", "Search documents"), color = Tok.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Box(Modifier.size(34.dp).clip(CircleShape).background(Tok.accent).clickable(onClick = onAccount), contentAlignment = Alignment.Center) {
+            Text(account.take(1).uppercase().ifEmpty { "L" }, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Quick filters above the list, plus a menu that jumps to saved views and other collections. */
+@Composable
+private fun FilterChips(filter: DocFilter, onChange: (DocFilter) -> Unit, onSource: (LibrarySource) -> Unit) {
+    val library = LocalSession.current.library
+    var sheet by remember { mutableStateOf<BulkPicker?>(null) }
+    var views by remember { mutableStateOf(false) }
+
+    @Composable fun chip(selected: Boolean, label: String, menu: Boolean = false, onClick: () -> Unit) = FilterChip(
+        selected, onClick, label = { Text(label, maxLines = 1) },
+        leadingIcon = if (selected) ({ Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }) else null,
+        trailingIcon = if (menu) ({ Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp)) }) else null,
+    )
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        chip(!filter.isActive, L("Alle")) { onChange(DocFilter()) }
+        chip(filter.favoritesOnly, L("Favoriten")) { onChange(filter.copy(favoritesOnly = !filter.favoritesOnly)) }
+        chip(filter.documentType != null, library.type(filter.documentType)?.name ?: L("Typ"), menu = true) { sheet = BulkPicker.TYPE }
+        chip(filter.correspondent != null, library.correspondent(filter.correspondent)?.name ?: L("Korrespondent"), menu = true) { sheet = BulkPicker.CORRESPONDENT }
+        val only = filter.tagsAll.singleOrNull()?.let { library.tag(it)?.name }
+        chip(filter.tagsAll.isNotEmpty(), only ?: L("Tags"), menu = true) { sheet = BulkPicker.TAGS }
+        chip(filter.offlineOnly, "Offline") { onChange(filter.copy(offlineOnly = !filter.offlineOnly)) }
+        Box {
+            chip(false, tr("Ansichten", "Views"), menu = true) { views = true }
+            DropdownMenu(views, { views = false }) {
+                (listOf(LibrarySource.All, LibrarySource.Recent, LibrarySource.Favorites) + library.views.map { LibrarySource.View(it.id) }).forEach { s ->
+                    DropdownMenuItem(text = { Text(s.title(library)) }, leadingIcon = { Icon(s.icon, null) }, onClick = { views = false; onSource(s) })
+                }
+            }
+        }
+    }
+    when (sheet) {
+        BulkPicker.TAGS -> TagPickerSheet(L("Tags"), filter.tagsAll, onDismiss = { sheet = null }) { onChange(filter.copy(tagsAll = it)) }
+        BulkPicker.CORRESPONDENT -> ChoiceSheet(L("Korrespondent"), library.correspondentItems, filter.correspondent, onDismiss = { sheet = null }) { onChange(filter.copy(correspondent = it)) }
+        BulkPicker.TYPE -> ChoiceSheet(L("Dokumenttyp"), library.typeItems, filter.documentType, onDismiss = { sheet = null }) { onChange(filter.copy(documentType = it)) }
+        null -> {}
+    }
 }
 
 /** A list cell: tap opens (or selects), long press shows the context menu (favorite, offline, delete). */

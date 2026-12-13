@@ -30,7 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -108,7 +108,7 @@ fun InboxScreen() {
                     EmptyState(Icons.Filled.Inbox, L("Inbox ist leer"), L("Neue Dokumente aus Scan, E-Mail und Consume-Ordner erscheinen hier."))
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { SyncBanner { nav.push(Route.OfflineSync) } }
                     items(docs, key = { it.id }) { InboxCard(it) }
                 }
@@ -130,7 +130,7 @@ private fun InboxCard(doc: Doc) {
     var suggestion by remember { mutableStateOf<ApiSuggestions?>(null) }
     LaunchedEffect(doc.id) { if (sync.network.isOnline) suggestion = runCatching { sync.api.suggestions(doc.id) }.getOrNull() }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tok.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Tok.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().clickable { nav.push(Route.Doc(doc.id)) }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DocThumbnail(doc.id, Modifier.width(60.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -142,7 +142,7 @@ private fun InboxCard(doc: Doc) {
         }
         val s = suggestion
         if (s != null && s.hasContent) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Tok.background).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tok.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.AutoAwesome, null, tint = Tok.secondary, modifier = Modifier.size(14.dp))
                     Text(L("Vorschlag"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tok.secondary)
@@ -155,12 +155,13 @@ private fun InboxCard(doc: Doc) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (s != null && s.hasContent) OutlinedButton(onClick = { applySuggestion(session, doc, s) }, Modifier.weight(1f)) {
-                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)); Text(" " + L("Übernehmen"))
-            }
-            Button(onClick = { sync.setTags(doc.id, doc.tags.filter { it !in library.inboxTagIds }) }, Modifier.weight(1f)) {
-                Icon(Icons.Filled.Check, null, Modifier.size(16.dp)); Text(" " + L("Erledigt"))
-            }
+            val done = { sync.setTags(doc.id, doc.tags.filter { it !in library.inboxTagIds }) }
+            if (s != null && s.hasContent) {
+                Button(onClick = { applySuggestion(session, doc, s) }, Modifier.weight(1f)) {
+                    Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp)); Text(" " + L("Übernehmen"))
+                }
+                FilledTonalButton(onClick = done) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Text(" " + L("Erledigt")) }
+            } else Button(onClick = done, Modifier.weight(1f)) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Text(" " + L("Erledigt")) }
         }
     }
 }

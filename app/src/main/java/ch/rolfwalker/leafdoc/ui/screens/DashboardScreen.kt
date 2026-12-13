@@ -55,7 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import androidx.compose.material3.MaterialTheme
+import ch.rolfwalker.leafdoc.R
+import ch.rolfwalker.leafdoc.core.tr
+import ch.rolfwalker.leafdoc.ui.ManageKind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -111,16 +117,18 @@ fun DashboardScreen() {
         dashboard.refreshViews(dashboard.shownViews(library.views), sync.api, sync.network.isOnline)
     }
 
-    Screen(L("Dashboard"), actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Tune, L("Anpassen")) } }) { pad ->
+    Screen(greeting(), actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Tune, L("Anpassen")) } }) { pad ->
         PullToRefreshBox(refreshing, { scope.launch { refreshing = true; sync.sync(manual = true); refreshing = false } }, Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
             if (items.isEmpty()) EmptyState(Icons.Filled.GridView, L("Keine Karten"), L("Wähle in den Einstellungen, was das Dashboard zeigen soll."), Modifier.padding(top = 60.dp))
             else LazyVerticalStaggeredGrid(
-                StaggeredGridCells.Adaptive(320.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+                StaggeredGridCells.Adaptive(320.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalItemSpacing = 14.dp,
             ) {
                 items(items, key = { it.key }) { item ->
                     when (item) {
-                        is DashItem.Widget -> DashboardCard(item.w.title, item.w.icon, item.w.hue) { CardContent(item.w) }
+                        is DashItem.Widget ->
+                            if (item.w == DashboardWidget.STATS) StatsCards()
+                            else DashboardCard(item.w.title, item.w.icon, item.w.hue) { CardContent(item.w) }
                         is DashItem.View -> SavedViewCard(item.v)
                     }
                 }
@@ -133,7 +141,7 @@ fun DashboardScreen() {
 /** Frame of a card with title */
 @Composable
 fun DashboardCard(title: String, icon: ImageVector, hue: Hue, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Tok.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Tok.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IconBadge(icon, hue, 26.dp); Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         }
@@ -145,7 +153,7 @@ fun DashboardCard(title: String, icon: ImageVector, hue: Hue, content: @Composab
 private fun ColumnScope.CardContent(w: DashboardWidget) {
     val library = LocalSession.current.library
     when (w) {
-        DashboardWidget.STATS -> StatsCard()
+        DashboardWidget.STATS -> {}
         DashboardWidget.YEARLY -> YearlyCard()
         DashboardWidget.INBOX -> InboxCard()
         DashboardWidget.RECENT -> RecentCard()
@@ -165,7 +173,7 @@ private fun SavedViewCard(view: SavedView) {
     val library = session.library
     val nav = LocalNav.current
     val docs = (session.dashboard.viewResults[view.id]?.mapNotNull { library.doc(it) } ?: library.apply(view)).sortedByDescending { it.created }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Tok.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Tok.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().clickable { nav.push(Route.Source(LibrarySource.View(view.id))) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IconBadge(Icons.Filled.FilterList, Hue.SAVED_VIEWS, 26.dp)
             Text(view.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
@@ -192,15 +200,43 @@ private fun ThumbStrip(ids: List<Int>, showDate: Boolean) {
     }
 }
 
+private fun greeting(): String = when (java.time.LocalTime.now().hour) {
+    in 5..10 -> tr("Guten Morgen", "Good morning")
+    in 11..17 -> tr("Guten Tag", "Good afternoon")
+    else -> tr("Guten Abend", "Good evening")
+}
+
+/** The key figures as colored info cards with a picture each. */
 @Composable
-private fun StatsCard() {
-    val library = LocalSession.current.library
-    @Composable fun tile(value: String, label: String, m: Modifier) = Column(m) {
-        Text(value, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, maxLines = 1)
-        Text(label, fontSize = 13.sp, color = Tok.secondary)
+private fun StatsCards() {
+    val session = LocalSession.current
+    val library = session.library
+    val nav = LocalNav.current
+    val colors = MaterialTheme.colorScheme
+
+    @Composable fun card(value: Int, label: String, picture: Int, color: Color, route: Route, modifier: Modifier) {
+        androidx.compose.material3.Surface(onClick = { nav.push(route) }, modifier = modifier, shape = RoundedCornerShape(28.dp), color = color) {
+            Box(Modifier.fillMaxWidth().padding(14.dp)) {
+                Image(painterResource(picture), null, Modifier.align(Alignment.TopEnd).size(76.dp))
+                Column(Modifier.padding(top = 78.dp)) {
+                    Text(Fmt.number(value), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
-    Row(Modifier.fillMaxWidth()) { tile(Fmt.number(library.docs.size), L("Dokumente"), Modifier.weight(1f)); tile(Fmt.number(library.addedSince(30)), L("Neu in 30 Tagen"), Modifier.weight(1f)) }
-    Row(Modifier.fillMaxWidth()) { tile(Fmt.number(library.totalPages), L("Seiten"), Modifier.weight(1f)); tile(Fmt.number(library.correspondents.size), L("Korrespondenten"), Modifier.weight(1f)) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            card(library.docs.size, L("Dokumente"), R.drawable.ill_docs, colors.primaryContainer, Route.Source(LibrarySource.All), Modifier.weight(1f))
+            card(library.inboxCount, L("Inbox"), R.drawable.ill_inbox, colors.tertiaryContainer, Route.Source(LibrarySource.Inbox), Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            card(session.sync.offlineCount, L("Offline verfügbar"), R.drawable.ill_offline, colors.surfaceContainerHigh, Route.Source(LibrarySource.Offline), Modifier.weight(1f))
+            card(library.correspondents.size, L("Korrespondenten"), R.drawable.ill_people, colors.secondaryContainer, Route.Manage(ManageKind.CORRESPONDENTS), Modifier.weight(1f))
+        }
+        Text("${L("Neu in 30 Tagen")}: ${Fmt.number(library.addedSince(30))} · ${L("Seiten")}: ${Fmt.number(library.totalPages)}",
+            fontSize = 13.sp, color = Tok.secondary, modifier = Modifier.padding(horizontal = 8.dp))
+    }
 }
 
 /** Bar chart of documents per year. */
@@ -209,12 +245,13 @@ private fun YearlyCard() {
     val years = LocalSession.current.library.documentsPerYear()
     val max = (years.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1)
     val accent = Tok.accent
+    val soft = MaterialTheme.colorScheme.secondaryContainer
     Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
         years.forEach { y ->
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                 Text(Fmt.number(y.count), fontSize = 10.sp, color = Tok.secondary)
-                Box(Modifier.fillMaxWidth().fillMaxHeight(0.78f * y.count / max + 0.01f).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                    .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.75f), accent))))
+                Box(Modifier.fillMaxWidth().fillMaxHeight(0.78f * y.count / max + 0.01f).clip(RoundedCornerShape(10.dp))
+                    .background(if (y == years.last()) accent else soft))
                 Text(y.name.takeLast(2).let { "’$it" }, fontSize = 10.sp, color = Tok.secondary)
             }
         }
@@ -265,7 +302,7 @@ private fun RankingCard(items: List<LibraryStore.NamedCount>, route: (Int) -> Ro
 }
 
 @Composable
-private fun CleanupCard() {
+private fun ColumnScope.CleanupCard() {
     val library = LocalSession.current.library
     val nav = LocalNav.current
     @Composable fun row(title: String, ids: List<Int>, icon: ImageVector) {
@@ -277,6 +314,7 @@ private fun CleanupCard() {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Tok.tertiary)
         }
     }
+    Image(painterResource(R.drawable.ill_clean), null, Modifier.size(96.dp).align(Alignment.CenterHorizontally))
     row(L("Ohne Korrespondent"), library.withoutCorrespondent.map { it.id }, Icons.Filled.PersonOff)
     row(L("Ohne Dokumenttyp"), library.withoutType.map { it.id }, Icons.Filled.Description)
     row(L("Ohne Tags"), library.withoutTags.map { it.id }, Icons.Filled.LabelOff)
@@ -284,7 +322,7 @@ private fun CleanupCard() {
 }
 
 @Composable
-private fun StorageCard() {
+private fun ColumnScope.StorageCard() {
     val session = LocalSession.current
     val sync = session.sync
     val library = session.library
@@ -293,6 +331,7 @@ private fun StorageCard() {
     sync.fileRevision
     val files = sync.files.bytes("files")
     val limit = sync.settings.maxCacheMB.toLong() * 1_000_000
+    Image(painterResource(R.drawable.ill_offline), null, Modifier.size(96.dp).align(Alignment.CenterHorizontally))
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(Fmt.bytes(files), fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text(L("von %s", Fmt.bytes(limit)), fontSize = 13.sp, color = Tok.secondary, modifier = Modifier.padding(bottom = 5.dp))

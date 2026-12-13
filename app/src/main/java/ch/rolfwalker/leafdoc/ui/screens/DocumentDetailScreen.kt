@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
@@ -182,7 +184,7 @@ fun DocumentDetailScreen(id: Int, wide: Boolean = false) {
                 Icon(if (doc.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder, L("Favorit"), tint = if (doc.isFavorite) Tok.yellow else Tok.accent)
             }
             file?.let { f -> IconButton(onClick = { fullscreen = true }) { Icon(Icons.Filled.Fullscreen, tr("Vollbild", "Full screen")) } }
-            file?.let { f -> IconButton(onClick = { shareFile(ctx, f, doc.title) }) { Icon(Icons.Filled.Share, L("Teilen")) } }
+            if (wide) file?.let { f -> IconButton(onClick = { shareFile(ctx, f, doc.title) }) { Icon(Icons.Filled.Share, L("Teilen")) } }
         },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
@@ -197,10 +199,18 @@ fun DocumentDetailScreen(id: Int, wide: Boolean = false) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 24.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 96.dp)) {
                     form(doc, suggestion, { suggestion = null; flash.show(L("Vorschlag übernommen")) }, { sheet = it }, { confirmDelete = true },
-                        { scope.launch { createShareLink(ctx, sync.api, doc.id, flash::show) } }, { nav.push(Route.Editor(doc.id)) }, preview)
+                        { scope.launch { createShareLink(ctx, sync.api, doc.id, flash::show) } }, { nav.push(Route.Editor(doc.id)) }, preview, toolbar = true)
                 }
+                ActionBar(
+                    pinned = doc.offline == OfflineState.PINNED, online = sync.network.isOnline,
+                    onPin = { sync.setPinned(doc.id, doc.offline != OfflineState.PINNED) },
+                    onLink = { scope.launch { createShareLink(ctx, sync.api, doc.id, flash::show) } },
+                    onShare = file?.let { f -> { shareFile(ctx, f, doc.title) } },
+                    onPages = { nav.push(Route.Editor(doc.id)) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = pad.calculateBottomPadding() + 12.dp),
+                )
             }
             FlashHost(flash)
         }
@@ -234,9 +244,10 @@ private fun LazyListScope.form(
     onShareLink: () -> Unit,
     onEditPages: () -> Unit,
     preview: (@Composable (Modifier) -> Unit)?,
+    toolbar: Boolean = false,
 ) {
     if (preview != null) item(key = "preview") {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(380.dp).clip(RoundedCornerShape(10.dp))) { preview(Modifier.fillMaxSize()) }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(380.dp).clip(RoundedCornerShape(20.dp))) { preview(Modifier.fillMaxSize()) }
     }
     if (suggestion != null && suggestion.hasContent) item(key = "suggestion") { SuggestionSection(doc, suggestion, onSuggestionApplied) }
 
@@ -335,11 +346,27 @@ private fun LazyListScope.form(
     }
     section(key = "actions") {
         val online = LocalSession.current.sync.network.isOnline
-        ListRow(L("Seiten bearbeiten"), leading = { Icon(Icons.Filled.ContentCopy, null, tint = Tok.accent) }, chevron = true, onClick = onEditPages)
-        RowDivider()
-        ListRow(L("Share-Link erstellen"), leading = { Icon(Icons.Filled.Link, null, tint = if (online) Tok.accent else Tok.tertiary) }, enabled = online, onClick = onShareLink)
-        RowDivider()
+        if (!toolbar) {
+            ListRow(L("Seiten bearbeiten"), leading = { Icon(Icons.Filled.ContentCopy, null, tint = Tok.accent) }, chevron = true, onClick = onEditPages)
+            RowDivider()
+            ListRow(L("Share-Link erstellen"), leading = { Icon(Icons.Filled.Link, null, tint = if (online) Tok.accent else Tok.tertiary) }, enabled = online, onClick = onShareLink)
+            RowDivider()
+        }
         ListRow(L("Löschen"), titleColor = Tok.red, leading = { Icon(Icons.Filled.Delete, null, tint = Tok.red) }, onClick = onDelete)
+    }
+}
+
+/** Floating bar with the document actions. */
+@Composable
+private fun ActionBar(pinned: Boolean, online: Boolean, onPin: () -> Unit, onLink: () -> Unit, onShare: (() -> Unit)?, onPages: () -> Unit, modifier: Modifier) {
+    androidx.compose.material3.Surface(modifier, shape = androidx.compose.foundation.shape.CircleShape,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer, shadowElevation = 6.dp) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(onClick = { onShare?.invoke() }, enabled = onShare != null) { Icon(Icons.Filled.Share, L("Teilen")) }
+            IconButton(onClick = onLink, enabled = online) { Icon(Icons.Filled.Link, L("Share-Link erstellen")) }
+            IconButton(onClick = onPin) { Icon(if (pinned) Icons.Filled.DownloadDone else Icons.Filled.DownloadForOffline, L("Auf diesem Gerät halten")) }
+            Button(onClick = onPages) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Text(" " + tr("Seiten", "Pages")) }
+        }
     }
 }
 

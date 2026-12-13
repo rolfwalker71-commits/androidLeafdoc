@@ -151,6 +151,8 @@ private fun StorageSection() {
     val pinned = library.docs.count { it.offline == ch.rolfwalker.leafdoc.store.OfflineState.PINNED }
     ch.rolfwalker.leafdoc.ui.Section(L("Speicher auf diesem Gerät")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(ch.rolfwalker.leafdoc.R.drawable.ill_offline), null,
+                Modifier.size(110.dp).align(Alignment.CenterHorizontally))
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(Fmt.bytes(files + thumbs + staging), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(L("von %s Limit", Fmt.bytes(limit)), fontSize = 13.sp, color = Tok.secondary, modifier = Modifier.padding(bottom = 3.dp))

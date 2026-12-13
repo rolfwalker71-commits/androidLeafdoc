@@ -41,7 +41,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.MediumTopAppBar
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,7 +73,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -127,30 +130,43 @@ fun Screen(
     bottomBar: @Composable () -> Unit = {},
     floating: @Composable () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    showScan: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val nav = LocalNav.current
+    // Tab roots get the large Material title and the scan button; pushed screens a compact bar.
+    val root = !nav.canPop && onBack == null
+    val scan = LocalScanAction.current
+    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = if (root) Modifier.nestedScroll(behavior.nestedScrollConnection) else Modifier,
         containerColor = Tok.background,
         topBar = {
-            TopAppBar(
-                title = { Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
+            val barTitle: @Composable () -> Unit = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val navigation: @Composable () -> Unit = {
                     when {
                         onBack != null -> IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) }
                         nav.canPop -> IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) }
                         else -> leading?.invoke()
                     }
-                },
-                actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Tok.background, scrolledContainerColor = Tok.background),
-            )
+                }
+            val colors = TopAppBarDefaults.topAppBarColors(containerColor = Tok.background, scrolledContainerColor = Tok.card)
+            if (root) MediumTopAppBar(barTitle, navigationIcon = navigation, actions = actions, colors = colors, scrollBehavior = behavior)
+            else TopAppBar(barTitle, navigationIcon = navigation, actions = actions, colors = colors)
         },
         bottomBar = bottomBar,
-        floatingActionButton = floating,
+        floatingActionButton = {
+            floating()
+            if (root && showScan && scan != null) ExtendedFloatingActionButton(
+                onClick = scan, icon = { Icon(Icons.Filled.DocumentScanner, null) }, text = { Text(L("Scannen")) },
+            )
+        },
         content = content,
     )
 }
+
+/** Set on the phone layout: screens at the root of a tab offer the scan button. */
+val LocalScanAction = compositionLocalOf<(() -> Unit)?> { null }
 
 /** A screen whose content is a grouped list (LazyColumn with sections). */
 @Composable
@@ -161,7 +177,7 @@ fun ListScreen(
     bottomBar: @Composable () -> Unit = {},
     onBack: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
-) = Screen(title, actions, leading, bottomBar, onBack = onBack) { pad ->
+) = Screen(title, actions, leading, bottomBar, onBack = onBack, showScan = false) { pad ->
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 24.dp), content = content)
 }
 
@@ -171,8 +187,8 @@ fun ListScreen(
 @Composable
 fun Section(header: String? = null, footer: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (header != null) Text(header.uppercase(), style = MaterialTheme.typography.labelMedium, color = Tok.secondary, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tok.card), content = content)
+        if (header != null) Text(header, style = MaterialTheme.typography.titleSmall, color = Tok.accent, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 8.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Tok.card), content = content)
         if (footer != null) Text(footer, style = MaterialTheme.typography.bodySmall, color = Tok.secondary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
     }
 }
@@ -180,8 +196,9 @@ fun Section(header: String? = null, footer: String? = null, modifier: Modifier =
 fun LazyListScope.section(header: String? = null, footer: String? = null, key: Any? = null, content: @Composable ColumnScope.() -> Unit) =
     item(key = key) { Section(header, footer, content = content) }
 
+/** Gap between two rows of a group (segmented Material list). */
 @Composable
-fun RowDivider(inset: Dp = 16.dp) = HorizontalDivider(Modifier.padding(start = inset), thickness = 0.5.dp, color = Tok.separator)
+fun RowDivider(@Suppress("UNUSED_PARAMETER") inset: Dp = 16.dp) = HorizontalDivider(thickness = 2.dp, color = Tok.background)
 
 /** A list row: optional leading content, title/subtitle, trailing content; clickable when [onClick] is set. */
 @Composable
@@ -212,14 +229,14 @@ fun ListRow(
     }
 }
 
-/** Symbol on a colored, slightly rounded tile (like iOS Settings). */
+/** Symbol on a tonal circle in the topic color. */
 @Composable
 fun IconBadge(icon: ImageVector, hue: Hue, size: Dp = 28.dp) {
     val c = hue.color
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(Brush.verticalGradient(listOf(c.mix(Color.White, 0.12f), c))),
+        Modifier.size(size + 6.dp).clip(CircleShape).background(c.copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.6f)) }
+    ) { Icon(icon, null, tint = c, modifier = Modifier.size(size * 0.65f)) }
 }
 
 /** Navigation row with a colored icon tile. */
@@ -260,7 +277,7 @@ fun HSpace(w: Dp) = Spacer(Modifier.width(w))
 @Composable
 fun Chip(text: String, icon: ImageVector? = null, small: Boolean = false) {
     Row(
-        Modifier.clip(CircleShape).background(Tok.fill).padding(horizontal = if (small) 7.dp else 9.dp, vertical = if (small) 3.dp else 4.dp),
+        Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = if (small) 8.dp else 12.dp, vertical = if (small) 4.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(12.dp), tint = Tok.label)
@@ -306,7 +323,7 @@ fun DocThumbnail(id: Int, modifier: Modifier = Modifier) {
         if (value == null) value = sync.thumbs.image(id, online)
     }
     Box(
-        modifier.aspectRatio(0.707f).clip(RoundedCornerShape(3.dp)).background(Tok.fill).border(BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.1f)), RoundedCornerShape(3.dp)),
+        modifier.aspectRatio(0.707f).clip(RoundedCornerShape(8.dp)).background(Tok.fill).border(BorderStroke(0.5.dp, Tok.separator), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
     ) {
         val img = image
@@ -327,7 +344,7 @@ fun OfflineBadge(state: OfflineState, size: Dp = 14.dp) = when (state) {
 fun SyncBanner(modifier: Modifier = Modifier, onTap: () -> Unit = {}) {
     val sync = LocalSession.current.sync
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tok.card).clickable(onClick = onTap).padding(horizontal = 12.dp, vertical = 9.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tok.card).clickable(onClick = onTap).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val style = MaterialTheme.typography.bodySmall
@@ -359,11 +376,11 @@ fun SyncBanner(modifier: Modifier = Modifier, onTap: () -> Unit = {}) {
 
 // ---- search field ----------------------------------------------------------------------------------------------------
 
-/** iOS-style search field. */
+/** Material search bar. */
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, onSubmit: () -> Unit = {}) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(Tok.fill).padding(horizontal = 10.dp, vertical = 9.dp),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(Icons.Filled.Search, null, tint = Tok.secondary, modifier = Modifier.size(18.dp))

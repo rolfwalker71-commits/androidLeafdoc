@@ -1,8 +1,19 @@
 package ch.rolfwalker.leafdoc.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.SpaceDashboard
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.SpaceDashboard
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import ch.rolfwalker.leafdoc.ui.screens.Illustration
+import ch.rolfwalker.leafdoc.ui.screens.IllustrationKind
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -13,10 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Autorenew
@@ -39,13 +46,10 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -59,9 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.rolfwalker.leafdoc.app.AppModel
@@ -147,6 +149,7 @@ sealed class Route {
     data class Doc(val id: Int) : Route()
     data class Source(val source: LibrarySource) : Route()
     data object OfflineSync : Route()
+    data object Search : Route()
     data object Tasks : Route()
     data object Trash : Route()
     data object Account : Route()
@@ -163,6 +166,7 @@ fun RouteView(route: Route) = when (route) {
     is Route.Doc -> DocumentDetailScreen(route.id)
     is Route.Source -> DocumentListScreen(route.source)
     Route.OfflineSync -> OfflineSyncScreen()
+    Route.Search -> SearchScreen()
     Route.Tasks -> TasksScreen()
     Route.Trash -> TrashScreen()
     Route.Account -> AccountScreen()
@@ -183,7 +187,7 @@ fun MainView() {
 
 // ---- phone ---------------------------------------------------------------------------------------------------------
 
-private enum class Tab { DOCS, INBOX, SCAN, SEARCH, MORE }
+private enum class Tab { DOCS, INBOX, DASHBOARD, MORE }
 
 @Composable
 private fun CompactRoot() {
@@ -196,56 +200,51 @@ private fun CompactRoot() {
         when (link) {
             is DeepLink.Document -> { tab = Tab.DOCS; stacks.getValue(Tab.DOCS).reset(Route.Doc(link.id)) }
             DeepLink.Inbox -> tab = Tab.INBOX
-            is DeepLink.Search -> tab = Tab.SEARCH
+            is DeepLink.Search -> { tab = Tab.DOCS; stacks.getValue(Tab.DOCS).reset(Route.Search) }
             DeepLink.Scan -> showScan = true
-            DeepLink.Dashboard -> { tab = Tab.MORE; stacks.getValue(Tab.MORE).reset(Route.Dashboard) }
+            DeepLink.Dashboard -> { tab = Tab.DASHBOARD; stacks.getValue(Tab.DASHBOARD).popToRoot() }
         }
     }
     LaunchedEffect(AppModel.deepLink) { AppModel.deepLink?.let { open(it); AppModel.deepLink = null } }
 
-    data class Item(val tab: Tab, val title: String, val icon: ImageVector, val hue: Hue)
+    data class Item(val tab: Tab, val title: String, val icon: ImageVector, val selectedIcon: ImageVector)
     val items = listOf(
-        Item(Tab.DOCS, L("Dokumente"), Icons.Filled.FileCopy, Hue.DOCUMENTS),
-        Item(Tab.INBOX, L("Inbox"), Icons.Filled.Inbox, Hue.INBOX),
-        Item(Tab.SCAN, L("Scannen"), Icons.Filled.DocumentScanner, Hue.SCAN),
-        Item(Tab.SEARCH, L("Suche"), Icons.Filled.Search, Hue.SEARCH),
-        Item(Tab.MORE, L("Mehr"), Icons.Filled.MoreHoriz, Hue.ACCOUNT),
+        Item(Tab.DOCS, L("Dokumente"), Icons.Outlined.Description, Icons.Filled.Description),
+        Item(Tab.INBOX, L("Inbox"), Icons.Outlined.Inbox, Icons.Filled.Inbox),
+        Item(Tab.DASHBOARD, L("Dashboard"), Icons.Outlined.SpaceDashboard, Icons.Filled.SpaceDashboard),
+        Item(Tab.MORE, L("Mehr"), Icons.Filled.MoreHoriz, Icons.Filled.MoreHoriz),
     )
     Scaffold(
         containerColor = Tok.background,
         bottomBar = {
-            NavigationBar(containerColor = Tok.card) {
-                items.forEach { it ->
-                    val c = it.hue.color
+            NavigationBar {
+                items.forEach { item ->
+                    val icon = if (tab == item.tab) item.selectedIcon else item.icon
                     NavigationBarItem(
-                        selected = tab == it.tab,
-                        onClick = {
-                            when {
-                                it.tab == Tab.SCAN -> showScan = true
-                                tab == it.tab -> stacks.getValue(it.tab).popToRoot()
-                                else -> tab = it.tab
-                            }
-                        },
+                        selected = tab == item.tab,
+                        onClick = { if (tab == item.tab) stacks.getValue(item.tab).popToRoot() else tab = item.tab },
                         icon = {
                             val inbox = s.library.inboxCount
-                            if (it.tab == Tab.INBOX && inbox > 0) BadgedBox(badge = { Badge { Text(Fmt.number(inbox)) } }) { Icon(it.icon, it.title, tint = c) }
-                            else Icon(it.icon, it.title, tint = if (tab == it.tab) c else c.copy(alpha = 0.78f))
+                            if (item.tab == Tab.INBOX && inbox > 0) BadgedBox(badge = { Badge { Text(Fmt.number(inbox)) } }) { Icon(icon, item.title) }
+                            else Icon(icon, item.title)
                         },
-                        label = { Text(it.title, maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = c.copy(alpha = 0.15f)),
+                        label = { Text(item.title, maxLines = 1) },
                     )
                 }
             }
         },
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
-            androidx.compose.runtime.key(tab) {
-                NavHostStack(stacks.getValue(tab)) {
-                    when (tab) {
-                        Tab.DOCS, Tab.SCAN -> DocumentListScreen(LibrarySource.All)
-                        Tab.INBOX -> InboxScreen()
-                        Tab.SEARCH -> SearchScreen()
-                        Tab.MORE -> MoreScreen()
+        val below = PaddingValues(bottom = pad.calculateBottomPadding())
+        Box(Modifier.fillMaxSize().padding(below).consumeWindowInsets(below)) {
+            CompositionLocalProvider(LocalScanAction provides { showScan = true }) {
+                androidx.compose.runtime.key(tab) {
+                    NavHostStack(stacks.getValue(tab)) {
+                        when (tab) {
+                            Tab.DOCS -> DocumentListScreen(LibrarySource.All)
+                            Tab.INBOX -> InboxScreen()
+                            Tab.DASHBOARD -> DashboardScreen()
+                            Tab.MORE -> MoreScreen()
+                        }
                     }
                 }
             }
@@ -288,56 +287,36 @@ private fun RegularRoot() {
     }
 
     Row(Modifier.fillMaxSize().background(Tok.background)) {
-        // Sidebar
-        Column(Modifier.width(290.dp).fillMaxHeight()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Leafdoc", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { showScan = true }) { Icon(Icons.Filled.DocumentScanner, L("Scannen"), tint = Tok.accent) }
+        NavigationRail(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            header = { FloatingActionButton(onClick = { showScan = true }) { Icon(Icons.Filled.DocumentScanner, L("Scannen")) } },
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                @Composable fun entry(item: SidebarItem, selected: Boolean, title: String, icon: ImageVector, badge: Int = 0) =
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { selection = item; doc = null },
+                        icon = { if (badge > 0) BadgedBox(badge = { Badge { Text(Fmt.number(badge)) } }) { Icon(icon, null) } else Icon(icon, null) },
+                        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                val current = selection
+                val inInbox = current == SidebarItem.Source(LibrarySource.Inbox)
+                entry(SidebarItem.Source(LibrarySource.All), current is SidebarItem.Source && !inInbox, L("Dokumente"), Icons.Filled.Description)
+                entry(SidebarItem.Source(LibrarySource.Inbox), inInbox, L("Inbox"), Icons.Filled.Inbox, library.inboxCount)
+                entry(SidebarItem.Dashboard, current == SidebarItem.Dashboard, L("Dashboard"), Icons.Filled.SpaceDashboard)
+                entry(SidebarItem.Tasks, current == SidebarItem.Tasks, L("Aufgaben"), Icons.Filled.Notifications)
+                entry(SidebarItem.Offline, current == SidebarItem.Offline, "Sync", Icons.Filled.Autorenew, s.sync.pendingCount)
+                entry(SidebarItem.Trash, current == SidebarItem.Trash, L("Papierkorb"), Icons.Filled.Delete)
+                entry(SidebarItem.More, current == SidebarItem.More, L("Mehr"), Icons.Filled.MoreHoriz)
             }
-            LazyColumn(Modifier.weight(1f)) {
-                item { SideRow(Icons.Filled.GridView, Hue.DASHBOARD, L("Dashboard"), selection == SidebarItem.Dashboard) { selection = SidebarItem.Dashboard; doc = null } }
-                item { SideHeader(L("Bibliothek")) }
-                listOf(LibrarySource.All, LibrarySource.Inbox, LibrarySource.Favorites, LibrarySource.Recent).forEach { src ->
-                    item { SideRow(src.icon, src.hue, src.title(library), selection == SidebarItem.Source(src), if (src == LibrarySource.Inbox) library.inboxCount else 0) { selection = SidebarItem.Source(src); doc = null } }
-                }
-                val views = library.views.filter { it.showInSidebar }
-                if (views.isNotEmpty()) {
-                    item { SideHeader(L("Gespeicherte Ansichten")) }
-                    items(views, key = { "v${it.id}" }) { v ->
-                        val src = LibrarySource.View(v.id)
-                        SideRow(src.icon, src.hue, v.name, selection == SidebarItem.Source(src)) { selection = SidebarItem.Source(src); doc = null }
-                    }
-                }
-                item { SideHeader(L("Tags")) }
-                items(library.rootTags.flatMap { listOf(it to 0) + library.children(it.id).map { c -> c to 1 } }, key = { "t${it.first.id}" }) { (t, depth) ->
-                    val src = LibrarySource.TagSrc(t.id)
-                    val sel = selection == SidebarItem.Source(src)
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) Tok.accent.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable { selection = SidebarItem.Source(src); doc = null }.padding(start = 12.dp + 18.dp * depth, end = 12.dp, top = 9.dp, bottom = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(t.color))
-                        Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                item { SideHeader(L("Korrespondenten")) }
-                items(library.correspondents.sortedByDescending { it.documentCount }.take(6), key = { "c${it.id}" }) { c ->
-                    val src = LibrarySource.CorrespondentSrc(c.id)
-                    SideRow(Icons.Filled.Person, Hue.CORRESPONDENTS, c.name, selection == SidebarItem.Source(src)) { selection = SidebarItem.Source(src); doc = null }
-                }
-                item { SideHeader(L("System")) }
-                item { SideRow(Icons.Filled.Notifications, Hue.TASKS, L("Aufgaben"), selection == SidebarItem.Tasks) { selection = SidebarItem.Tasks } }
-                item { SideRow(Icons.Filled.Delete, Hue.TRASH, L("Papierkorb"), selection == SidebarItem.Trash) { selection = SidebarItem.Trash } }
-                item { SideRow(Icons.Filled.Autorenew, Hue.OFFLINE, L("Offline & Sync"), selection == SidebarItem.Offline, s.sync.pendingCount) { selection = SidebarItem.Offline } }
-                item { SideRow(Icons.Filled.MoreHoriz, Hue.ACCOUNT, L("Mehr"), selection == SidebarItem.More) { selection = SidebarItem.More } }
-            }
-            SyncBanner(Modifier.padding(10.dp)) { selection = SidebarItem.Offline }
         }
-        VerticalDivider(color = Tok.separator)
         val sel = selection
         if (sel is SidebarItem.Source) {
             Box(Modifier.width(400.dp).fillMaxHeight()) {
                 androidx.compose.runtime.key(sel) {
-                    CompositionLocalProvider(LocalNav provides NavStack()) { DocumentListScreen(sel.source, selected = doc, onSelect = { doc = it; detailStack.popToRoot() }) }
+                    CompositionLocalProvider(LocalNav provides NavStack()) {
+                        DocumentListScreen(sel.source, selected = doc, onSelect = { doc = it; detailStack.popToRoot() }, onSource = { selection = SidebarItem.Source(it); doc = null })
+                    }
                 }
             }
             VerticalDivider(color = Tok.separator)
@@ -346,7 +325,10 @@ private fun RegularRoot() {
                 androidx.compose.runtime.key(d) {
                     NavHostStack(detailStack) {
                         if (d != null) DocumentDetailScreen(d, wide = true)
-                        else EmptyState(Icons.Filled.Description, L("Kein Dokument gewählt"), L("Wähle in der Liste ein Dokument."), Modifier.padding(top = 120.dp))
+                        else Column(Modifier.fillMaxSize().padding(top = 100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Illustration(IllustrationKind.NO_SELECTION, 180.dp)
+                            EmptyState(Icons.Filled.Description, L("Kein Dokument gewählt"), L("Wähle in der Liste ein Dokument."))
+                        }
                     }
                 }
             }
@@ -368,22 +350,4 @@ private fun RegularRoot() {
         }
     }
     if (showScan) ScanFlow { showScan = false }
-}
-
-@Composable
-private fun SideHeader(text: String) =
-    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Tok.secondary, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 4.dp))
-
-@Composable
-private fun SideRow(icon: ImageVector, hue: Hue, title: String, selected: Boolean, badge: Int = 0, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Tok.accent.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        IconBadge(icon, hue, 26.dp)
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (badge > 0) Text(Fmt.number(badge), color = Tok.secondary)
-    }
 }
